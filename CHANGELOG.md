@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `null` when the status has never changed since the field was introduced —
   never backfilled). On `main` since 2026-08-19, first released here.
 
+## [1.2.2] - 2026-12-11
+
+### Changed
+- Reworded the doc comments that describe the charting methods. No code changes.
+
 ## [1.2.1] - 2026-08-16
 
 ### Added
