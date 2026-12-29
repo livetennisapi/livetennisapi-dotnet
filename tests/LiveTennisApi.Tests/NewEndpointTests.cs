@@ -335,14 +335,16 @@ namespace LiveTennisApi.Tests
         }
 
         [Fact]
-        public async Task RankingsListing_403_SaysPro()
+        public async Task RankingsListing_403_SaysUltra()
         {
             var handler = new StubHttpMessageHandler(_ =>
                 TestSupport.Json(HttpStatusCode.Forbidden, TestSupport.Fixture("error_403_upgrade.json")));
             using var client = TestSupport.ClientOver(handler);
 
             var ex = await Assert.ThrowsAsync<UpgradeRequiredException>(() => client.ListRankingsAsync(RankingSystem.Wta));
-            Assert.Equal("PRO", ex.RequiredTier); // listing mode is PRO
+            Assert.Equal("ULTRA", ex.RequiredTier); // the listing mode is ULTRA too
+            // The bare body names no plan, so the message does not either.
+            Assert.Equal("upgrade_required: this endpoint requires a higher plan. See https://livetennisapi.com/#pricing", ex.Message);
         }
 
         [Fact]
@@ -368,6 +370,9 @@ namespace LiveTennisApi.Tests
             var ex = await Assert.ThrowsAsync<UpgradeRequiredException>(
                 () => client.GetPlayerRankingsAsync(new[] { 412 }));
             Assert.Equal("ULTRA", ex.RequiredTier); // per-player mode is ULTRA
+            // The caller knows this mode is ULTRA, so the message names it.
+            Assert.Equal("upgrade_required: this endpoint requires the ULTRA tier. See https://livetennisapi.com/#pricing", ex.Message);
+            Assert.Null(ex.UpgradeTier);
         }
 
         [Fact]

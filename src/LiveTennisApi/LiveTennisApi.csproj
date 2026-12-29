@@ -25,7 +25,7 @@
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>tennis;tennis-api;live-scores;livescore;sports;sports-api;sports-data;atp;wta;itf;challenger;odds;api-client;sdk</PackageTags>
-    <PackageReleaseNotes>1.3.0: Match.HasAnalysis / Match.HasMarket (has_analysis / has_market) — whether a model thesis/profile or a match-winner market exists for the match, on every /matches row and the detail, every tier; filter a slate on them instead of taking a 404 per match. Also releases Match.EventStatusUpdatedAt (event_status_updated_at).</PackageReleaseNotes>
+    <PackageReleaseNotes>1.3.0: Match.HasAnalysis / Match.HasMarket (has_analysis / has_market) — whether a model thesis/profile or a match-winner market exists for the match, on every /matches row and the detail, every tier; filter a slate on them instead of taking a 404 per match. Also releases Match.EventStatusUpdatedAt (event_status_updated_at). Match events, market prices, the rankings listing, player statistics and bulk history packages moved from PRO to ULTRA on 30 December 2026. UpgradeRequiredException.RequiredTier now takes the plan the API names in upgrade_tier, and the message names a plan only when the API did.</PackageReleaseNotes>
     <Copyright>Copyright (c) 2026 Live Tennis API</Copyright>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>

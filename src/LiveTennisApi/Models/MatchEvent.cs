@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace LiveTennisApi.Models
 {
-    /// <summary>A match event. <b>PRO tier and above.</b></summary>
+    /// <summary>A match event. <b>ULTRA tier.</b></summary>
     public sealed record MatchEvent : LiveTennisModel
     {
         /// <summary>Event type: <c>break</c>, <c>set_won</c>, <c>game_won</c>, or <c>momentum_run</c>.</summary>

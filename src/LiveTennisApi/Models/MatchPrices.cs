@@ -33,7 +33,7 @@ namespace LiveTennisApi.Models
 
     /// <summary>
     /// Bare price ticks of a match's mapped match-winner market, newest first
-    /// (no market wrapper). <b>PRO tier and above.</b>
+    /// (no market wrapper). <b>ULTRA tier.</b>
     /// </summary>
     public sealed record MatchPrices : LiveTennisModel
     {

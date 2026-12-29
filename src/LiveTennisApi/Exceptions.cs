@@ -124,28 +124,50 @@ namespace LiveTennisApi
     /// <remarks>
     /// This is not an authentication failure: the key is valid, the plan is too
     /// low. <see cref="RequiredTier"/> is the lowest tier that unlocks the
-    /// endpoint, inferred from the request path because the API returns only
-    /// <c>{"error":"upgrade_required"}</c>.
+    /// endpoint. The API names it in the 403 body's <c>upgrade_tier</c> field,
+    /// and that answer wins. When the body names none, the client falls back to
+    /// what it knows about the endpoint, and the message asks for a higher plan.
     /// </remarks>
     public sealed class UpgradeRequiredException : LiveTennisApiException
     {
         /// <summary>Initializes a new instance of the <see cref="UpgradeRequiredException"/> class.</summary>
         public UpgradeRequiredException(string message, int statusCode, string? code, string? requestUri, string? body, IReadOnlyDictionary<string, string>? headers, string? requiredTier)
-            : base(BuildMessage(message, requiredTier), statusCode, code, requestUri, body, headers)
+            : this(message, statusCode, code, requestUri, body, headers, requiredTier, upgradeTier: null, tierNamed: requiredTier != null)
+        {
+        }
+
+        internal UpgradeRequiredException(string message, int statusCode, string? code, string? requestUri, string? body, IReadOnlyDictionary<string, string>? headers, string? requiredTier, string? upgradeTier, bool tierNamed)
+            : base(BuildMessage(message, requiredTier, tierNamed), statusCode, code, requestUri, body, headers)
         {
             RequiredTier = requiredTier;
+            UpgradeTier = upgradeTier;
         }
 
         /// <summary>
-        /// The lowest tier that unlocks the endpoint (for example <c>PRO</c> or
-        /// <c>ULTRA</c>), or <c>null</c> when it could not be inferred.
+        /// The lowest tier that unlocks the endpoint, for example <c>ULTRA</c>.
+        /// <c>null</c> when it could not be told. It is
+        /// <see cref="UpgradeTier"/> when the API named a plan.
         /// </summary>
         public string? RequiredTier { get; }
 
-        private static string BuildMessage(string message, string? requiredTier) =>
-            requiredTier is null
-                ? message
-                : message + " — this endpoint requires the " + requiredTier + " tier. See https://livetennisapi.com/#pricing";
+        /// <summary>
+        /// The plan the API named in the 403 body's <c>upgrade_tier</c> field,
+        /// upper-cased (for example <c>ULTRA</c>). <c>null</c> when the body named
+        /// none, or named a value that is not one of the four tiers.
+        /// </summary>
+        public string? UpgradeTier { get; }
+
+        private static string BuildMessage(string message, string? requiredTier, bool tierNamed)
+        {
+            if (requiredTier is null)
+            {
+                return message;
+            }
+
+            return tierNamed
+                ? message + ": this endpoint requires the " + requiredTier + " tier. See https://livetennisapi.com/#pricing"
+                : message + ": this endpoint requires a higher plan. See https://livetennisapi.com/#pricing";
+        }
     }
 
     /// <summary><c>404</c> — no such resource, or no data for it yet.</summary>
@@ -274,7 +296,9 @@ namespace LiveTennisApi
             string? requiredTier,
             double? retryAfterSeconds,
             string? resetsAt = null,
-            long? retryAtEpoch = null)
+            long? retryAtEpoch = null,
+            string? upgradeTier = null,
+            bool tierNamed = false)
         {
             int status = (int)statusCode;
             switch (status)
@@ -284,7 +308,7 @@ namespace LiveTennisApi
                 case 401:
                     return new UnauthorizedException(message, status, code, requestUri, body, headers);
                 case 403:
-                    return new UpgradeRequiredException(message, status, code, requestUri, body, headers, requiredTier);
+                    return new UpgradeRequiredException(message, status, code, requestUri, body, headers, requiredTier, upgradeTier, tierNamed);
                 case 404:
                     return new NotFoundException(message, status, code, requestUri, body, headers);
                 case 409:

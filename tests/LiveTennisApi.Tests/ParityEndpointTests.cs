@@ -92,14 +92,14 @@ namespace LiveTennisApi.Tests
         }
 
         [Fact]
-        public async Task MatchPrices_403_SaysPro()
+        public async Task MatchPrices_403_SaysUltra()
         {
             var handler = new StubHttpMessageHandler(_ =>
                 TestSupport.Json(HttpStatusCode.Forbidden, TestSupport.Fixture("error_403_upgrade.json")));
             using var client = TestSupport.ClientOver(handler);
 
             var ex = await Assert.ThrowsAsync<UpgradeRequiredException>(() => client.ListMatchPricesAsync(1));
-            Assert.Equal("PRO", ex.RequiredTier);
+            Assert.Equal("ULTRA", ex.RequiredTier);
         }
 
         // --- /webhooks ----------------------------------------------------------
