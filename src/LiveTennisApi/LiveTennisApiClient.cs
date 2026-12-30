@@ -46,8 +46,10 @@ namespace LiveTennisApi
         private const int MaxLimit = 200;
         private const int MaxPlayerFilters = 50;
 
-        // Order matters: the first matching marker wins, so the more specific
-        // paths (e.g. /rally, /history/packages) sit above the general /history.
+        // The last fallback for a 403's required tier. The plan the API names in
+        // the body's upgrade_tier field wins, then a plan the caller knows for
+        // certain. Order matters: the first matching marker wins, so the more
+        // specific paths (e.g. /rally, /packages) sit above the general /history.
         private static readonly IReadOnlyList<(string Marker, string Tier)> TierRequirements =
             new (string, string)[]
             {
@@ -57,13 +59,17 @@ namespace LiveTennisApi
                 ("/charting", "ULTRA"),
                 ("/ws-token", "ULTRA"),
                 ("/webhooks", "ULTRA"),
-                ("/events", "PRO"),
-                ("/markets", "PRO"),
-                ("/prices", "PRO"),
-                ("/history/packages", "PRO"),
+                ("/events", "ULTRA"),
+                ("/markets", "ULTRA"),
+                ("/prices", "ULTRA"),
+                ("/rankings", "ULTRA"),
+                ("/stats", "ULTRA"),
+                ("/packages", "ULTRA"),
                 ("/history", "BASIC"),
                 ("/h2h", "BASIC"),
             };
+
+        private static readonly string[] KnownTiers = { "FREE", "BASIC", "PRO", "ULTRA" };
 
         private static readonly string ClientVersion =
             typeof(LiveTennisApiClient).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
@@ -189,7 +195,7 @@ namespace LiveTennisApi
             return GetPageAsync<Match>("/matches", query, cancellationToken);
         }
 
-        /// <summary>Full match detail. Embeds <c>market</c> at PRO and <c>analysis</c> at ULTRA.</summary>
+        /// <summary>Full match detail. Embeds <c>market</c> and <c>analysis</c> at ULTRA.</summary>
         /// <param name="matchId">The match id.</param>
         /// <param name="cancellationToken">A token to cancel the request.</param>
         /// <returns>The match, or <c>null</c> if the body was empty.</returns>
@@ -203,7 +209,7 @@ namespace LiveTennisApi
         public Task<Score?> GetMatchScoreAsync(int matchId, CancellationToken cancellationToken = default) =>
             GetAsync<Score>("/matches/" + matchId + "/score", null, cancellationToken);
 
-        /// <summary>Match events, newest first. <b>PRO.</b></summary>
+        /// <summary>Match events, newest first. <b>ULTRA.</b></summary>
         /// <param name="matchId">The match id.</param>
         /// <param name="limit">Page size, 1–200. Defaults to 50.</param>
         /// <param name="offset">Page offset. Defaults to 0.</param>
@@ -254,7 +260,7 @@ namespace LiveTennisApi
         public Task<Player?> GetPlayerAsync(int playerId, CancellationToken cancellationToken = default) =>
             GetAsync<Player>("/players/" + playerId, null, cancellationToken);
 
-        /// <summary>Match-winner market(s) for a match. <b>PRO.</b></summary>
+        /// <summary>Match-winner market(s) for a match. <b>ULTRA.</b></summary>
         /// <param name="matchId">The match id.</param>
         /// <param name="cancellationToken">A token to cancel the request.</param>
         /// <returns>A page of markets.</returns>
@@ -264,7 +270,7 @@ namespace LiveTennisApi
                 new[] { Param("match_id", matchId) },
                 cancellationToken);
 
-        /// <summary>Market with recent price ticks per side, newest first. <b>PRO.</b></summary>
+        /// <summary>Market with recent price ticks per side, newest first. <b>ULTRA.</b></summary>
         /// <param name="matchId">The match id.</param>
         /// <param name="limit">Number of price ticks, 1–200. Defaults to 50.</param>
         /// <param name="cancellationToken">A token to cancel the request.</param>
@@ -469,7 +475,7 @@ namespace LiveTennisApi
 
         /// <summary>
         /// The full published ranking table in rank order for one system — the
-        /// newest week at or before <paramref name="asOf"/>. <b>PRO.</b>
+        /// newest week at or before <paramref name="asOf"/>. <b>ULTRA.</b>
         /// </summary>
         /// <param name="system">
         /// The system to list. <see cref="RankingSystem.Utr"/> has no listing (a
@@ -496,8 +502,7 @@ namespace LiveTennisApi
                     Param("limit", limit),
                     Param("offset", offset),
                 },
-                cancellationToken,
-                requiredTier: "PRO").ConfigureAwait(false);
+                cancellationToken).ConfigureAwait(false);
             return result ?? new RankingsResult();
         }
 
@@ -563,7 +568,9 @@ namespace LiveTennisApi
             query.Add(Param("limit", limit));
             query.Add(Param("offset", offset));
 
-            var result = await GetAsync<RankingsResult>("/rankings", query, cancellationToken, requiredTier: "ULTRA")
+            // Per-player records have been ULTRA since they shipped, so the
+            // caller knows the plan when a 403 body names none.
+            var result = await GetAsync<RankingsResult>("/rankings", query, cancellationToken, knownTier: "ULTRA")
                 .ConfigureAwait(false);
             return result ?? new RankingsResult();
         }
@@ -697,7 +704,7 @@ namespace LiveTennisApi
 
         /// <summary>
         /// Lists pre-built monthly bulk packages, newest period first.
-        /// <b>PRO, or a package subscription</b>
+        /// <b>ULTRA, or a package subscription</b>
         /// (<see cref="HistoryPackageKind.Rankings"/>,
         /// <see cref="HistoryPackageKind.Rally"/> and year listings need
         /// ULTRA / History Business / a 1-year package;
@@ -728,7 +735,7 @@ namespace LiveTennisApi
 
         /// <summary>
         /// One monthly package's manifest (file list, sizes, SHA-256 digests).
-        /// <b>PRO, or a package subscription.</b> Download the files themselves
+        /// <b>ULTRA, or a package subscription.</b> Download the files themselves
         /// with <c>?format=jsonl|csv</c> outside this client.
         /// </summary>
         /// <param name="period">
@@ -809,7 +816,7 @@ namespace LiveTennisApi
 
         /// <summary>
         /// Bare price ticks of the match's mapped match-winner market, newest
-        /// first — no market wrapper. <b>PRO.</b>
+        /// first — no market wrapper. <b>ULTRA.</b>
         /// </summary>
         /// <param name="matchId">The match id.</param>
         /// <param name="limit">Ticks to return, 1–500. Defaults to 100.</param>
@@ -968,9 +975,9 @@ namespace LiveTennisApi
             string path,
             IEnumerable<KeyValuePair<string, string?>>? query,
             CancellationToken cancellationToken,
-            string? requiredTier = null)
+            string? knownTier = null)
             where T : class =>
-            SendAsync<T>(HttpMethod.Get, path, query, jsonBody: null, cancellationToken, requiredTier);
+            SendAsync<T>(HttpMethod.Get, path, query, jsonBody: null, cancellationToken, knownTier);
 
         private async Task<T?> SendAsync<T>(
             HttpMethod method,
@@ -978,7 +985,7 @@ namespace LiveTennisApi
             IEnumerable<KeyValuePair<string, string?>>? query,
             string? jsonBody,
             CancellationToken cancellationToken,
-            string? requiredTier = null)
+            string? knownTier = null)
             where T : class
         {
             ThrowIfDisposed();
@@ -1046,7 +1053,7 @@ namespace LiveTennisApi
 
                     if (!response.IsSuccessStatusCode)
                     {
-                        throw await BuildExceptionAsync(response, path, url, requiredTier).ConfigureAwait(false);
+                        throw await BuildExceptionAsync(response, path, url, knownTier).ConfigureAwait(false);
                     }
 
                     return await DeserializeAsync<T>(response, cancellationToken).ConfigureAwait(false);
@@ -1130,7 +1137,7 @@ namespace LiveTennisApi
             HttpResponseMessage response,
             string path,
             string url,
-            string? requiredTierOverride)
+            string? knownTier)
         {
             string? body = null;
             try
@@ -1147,22 +1154,29 @@ namespace LiveTennisApi
             var headers = CollectHeaders(response);
             var reason = string.IsNullOrEmpty(response.ReasonPhrase) ? "request failed" : response.ReasonPhrase!;
             var message = error.Code ?? reason;
-            var requiredTier = requiredTierOverride ?? RequiredTierFor(path);
+
+            // The plan the API names wins, then a plan the caller knows for
+            // certain, then the path table. The message names a plan only when
+            // the API or the caller named it.
+            var upgradeTier = response.StatusCode == HttpStatusCode.Forbidden ? error.UpgradeTier : null;
+            var namedTier = upgradeTier ?? knownTier;
+            var requiredTier = namedTier ?? RequiredTierFor(path);
             var retryAfter = RetryAfterSeconds(response);
 
             return ExceptionFactory.ForStatus(
                 response.StatusCode, message, error.Code, url, body, headers, requiredTier, retryAfter,
-                error.ResetsAt, error.RetryAtEpoch);
+                error.ResetsAt, error.RetryAtEpoch, upgradeTier, tierNamed: namedTier != null);
         }
 
         /// <summary>The machine-readable pieces of an error body.</summary>
         private readonly struct ErrorBody
         {
-            public ErrorBody(string? code, string? resetsAt, long? retryAtEpoch)
+            public ErrorBody(string? code, string? resetsAt, long? retryAtEpoch, string? upgradeTier)
             {
                 Code = code;
                 ResetsAt = resetsAt;
                 RetryAtEpoch = retryAtEpoch;
+                UpgradeTier = upgradeTier;
             }
 
             public string? Code { get; }
@@ -1170,6 +1184,8 @@ namespace LiveTennisApi
             public string? ResetsAt { get; }
 
             public long? RetryAtEpoch { get; }
+
+            public string? UpgradeTier { get; }
         }
 
         private static ErrorBody ExtractErrorBody(string? body)
@@ -1212,7 +1228,15 @@ namespace LiveTennisApi
                     retryAtEpoch = epoch;
                 }
 
-                return new ErrorBody(code, resetsAt, retryAtEpoch);
+                // A 403 names the plan that unlocks the endpoint.
+                string? upgradeTier = null;
+                if (doc.RootElement.TryGetProperty("upgrade_tier", out var tier) &&
+                    tier.ValueKind == JsonValueKind.String)
+                {
+                    upgradeTier = NormalizeTier(tier.GetString());
+                }
+
+                return new ErrorBody(code, resetsAt, retryAtEpoch, upgradeTier);
             }
             catch (JsonException)
             {
@@ -1238,6 +1262,18 @@ namespace LiveTennisApi
             }
 
             return headers;
+        }
+
+        // Trimmed and upper-cased. Anything but the four tiers reads as no plan named.
+        private static string? NormalizeTier(string? value)
+        {
+            if (value is null)
+            {
+                return null;
+            }
+
+            var tier = value.Trim().ToUpperInvariant();
+            return Array.IndexOf(KnownTiers, tier) >= 0 ? tier : null;
         }
 
         private static string? RequiredTierFor(string path)

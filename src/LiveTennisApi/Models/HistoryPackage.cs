@@ -24,7 +24,7 @@ namespace LiveTennisApi.Models
     }
 
     /// <summary>
-    /// A published monthly bulk package. <b>PRO tier and above (or a package
+    /// A published monthly bulk package. <b>ULTRA tier (or a package
     /// subscription).</b>
     /// </summary>
     /// <remarks>

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -41,6 +43,131 @@ namespace LiveTennisApi.Tests
             Assert.Equal("upgrade_required", ex.Code);
             Assert.Equal("ULTRA", ex.RequiredTier); // inferred from the /analysis path
             Assert.IsAssignableFrom<LiveTennisApiException>(ex);
+        }
+
+        // --- a 403 body names the plan in upgrade_tier ------------------------
+
+        private const string UltraMessage =
+            "upgrade_required: this endpoint requires the ULTRA tier. See https://livetennisapi.com/#pricing";
+
+        private const string HigherPlanMessage =
+            "upgrade_required: this endpoint requires a higher plan. See https://livetennisapi.com/#pricing";
+
+        private static async Task<UpgradeRequiredException> Refused(string body, Func<LiveTennisApiClient, Task> call)
+        {
+            var handler = new StubHttpMessageHandler(_ => TestSupport.Json(HttpStatusCode.Forbidden, body));
+            using var client = TestSupport.ClientOver(handler);
+            return await Assert.ThrowsAsync<UpgradeRequiredException>(() => call(client));
+        }
+
+        [Fact]
+        public async Task Upgrade_403_BodyNamingUltra_NamesUltra()
+        {
+            var ex = await Refused(
+                "{\"error\":\"upgrade_required\",\"upgrade_tier\":\"ultra\"}",
+                c => c.ListMatchEventsAsync(1));
+
+            Assert.Equal("ULTRA", ex.UpgradeTier);
+            Assert.Equal("ULTRA", ex.RequiredTier);
+            Assert.Equal(UltraMessage, ex.Message);
+        }
+
+        [Fact]
+        public async Task Upgrade_403_FullRefusalBody_NamesUltra()
+        {
+            // The whole body the API sends a direct key.
+            var ex = await Refused(
+                "{\"error\":\"upgrade_required\",\"detail\":\"match events are on the ULTRA tier\"," +
+                "\"capability\":\"events\",\"docs\":\"https://docs.livetennisapi.com\"," +
+                "\"upgrade_channel\":\"direct\",\"upgrade_url\":\"https://livetennisapi.com/subscribe/upgrade\"," +
+                "\"upgrade_tier\":\"ultra\",\"upgrade_price_usd_month\":99.99}",
+                c => c.ListMarketsAsync(1));
+
+            Assert.Equal("ULTRA", ex.RequiredTier);
+            Assert.Equal(UltraMessage, ex.Message);
+        }
+
+        [Fact]
+        public async Task Upgrade_403_TierIsTrimmedAndCaseInsensitive()
+        {
+            var ex = await Refused(
+                "{\"error\":\"upgrade_required\",\"upgrade_tier\":\"  Ultra \"}",
+                c => c.GetMarketPricesAsync(1));
+
+            Assert.Equal("ULTRA", ex.UpgradeTier);
+            Assert.Equal(UltraMessage, ex.Message);
+        }
+
+        [Fact]
+        public async Task Upgrade_403_BodyWinsOverThePathTable()
+        {
+            // /matches has no table entry, so only the body can name BASIC here.
+            var ex = await Refused(
+                "{\"error\":\"upgrade_required\",\"upgrade_tier\":\"basic\"}",
+                c => c.ListMatchesAsync(MatchStatus.Completed));
+
+            Assert.Equal("BASIC", ex.RequiredTier);
+            Assert.Equal(
+                "upgrade_required: this endpoint requires the BASIC tier. See https://livetennisapi.com/#pricing",
+                ex.Message);
+        }
+
+        [Fact]
+        public async Task Upgrade_403_BodyWinsOverACallerThatKnowsThePlan()
+        {
+            var ex = await Refused(
+                "{\"error\":\"upgrade_required\",\"upgrade_tier\":\"pro\"}",
+                c => c.GetPlayerRankingsAsync(new[] { 412 }));
+
+            Assert.Equal("PRO", ex.RequiredTier);
+            Assert.Equal("PRO", ex.UpgradeTier);
+        }
+
+        [Theory]
+        [InlineData("{\"error\":\"upgrade_required\"}")]
+        [InlineData("{\"error\":\"upgrade_required\",\"upgrade_tier\":\"gold\"}")]
+        [InlineData("{\"error\":\"upgrade_required\",\"upgrade_tier\":4}")]
+        [InlineData("{\"error\":\"upgrade_required\",\"upgrade_tier\":null}")]
+        public async Task Upgrade_403_BodyNamingNoPlan_AsksForAHigherPlan(string body)
+        {
+            var ex = await Refused(body, c => c.ListMatchEventsAsync(1));
+
+            Assert.Null(ex.UpgradeTier);
+            Assert.Equal("ULTRA", ex.RequiredTier); // the path table, as the last fallback
+            Assert.Equal(HigherPlanMessage, ex.Message);
+            Assert.DoesNotContain("ULTRA", ex.Message);
+        }
+
+        public static IEnumerable<object[]> MovedToUltra() => new[]
+        {
+            new object[] { "events", (Func<LiveTennisApiClient, Task>)(c => c.ListMatchEventsAsync(1)) },
+            new object[] { "markets", (Func<LiveTennisApiClient, Task>)(c => c.ListMarketsAsync(1)) },
+            new object[] { "market prices", (Func<LiveTennisApiClient, Task>)(c => c.GetMarketPricesAsync(1)) },
+            new object[] { "match prices", (Func<LiveTennisApiClient, Task>)(c => c.ListMatchPricesAsync(1)) },
+            new object[] { "rankings listing", (Func<LiveTennisApiClient, Task>)(c => c.ListRankingsAsync(RankingSystem.Atp)) },
+            new object[] { "packages", (Func<LiveTennisApiClient, Task>)(c => c.ListHistoryPackagesAsync()) },
+            new object[] { "package manifest", (Func<LiveTennisApiClient, Task>)(c => c.GetHistoryPackageAsync("2026-07")) },
+        };
+
+        [Theory]
+        [MemberData(nameof(MovedToUltra))]
+        public async Task Upgrade_403_TheFiveMovedFeatures_FallBackToUltra(string what, Func<LiveTennisApiClient, Task> call)
+        {
+            var ex = await Refused("{\"error\":\"upgrade_required\"}", call);
+
+            Assert.True(ex.RequiredTier == "ULTRA", what + " should need ULTRA, got " + ex.RequiredTier);
+            Assert.Equal(HigherPlanMessage, ex.Message);
+        }
+
+        [Fact]
+        public async Task RateLimited_429_IgnoresUpgradeTier()
+        {
+            var handler = new StubHttpMessageHandler(_ => TestSupport.Json(
+                (HttpStatusCode)429, "{\"error\":\"rate_limited\",\"upgrade_tier\":\"pro\"}"));
+            using var client = TestSupport.ClientOver(handler, new LiveTennisApiClientOptions { MaxRetries = 0 });
+
+            var ex = await Assert.ThrowsAsync<RateLimitedException>(() => client.ListMatchesAsync());
+            Assert.DoesNotContain("#pricing", ex.Message);
         }
 
         // --- live score: string points, player-major multi-set games -----------

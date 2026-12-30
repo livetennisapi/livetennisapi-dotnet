@@ -41,7 +41,8 @@ foreach (var m in live.Data)
 
 Get a free key (no card, 100 requests/day) at
 <https://livetennisapi.com/subscribe/free>. On a free key, poll no faster than
-every ~15 minutes; an always-on dashboard belongs on BASIC.
+every ~15 minutes. Faster polling needs a paid plan. Live scores pushed to a
+site or app are an ULTRA use.
 
 ### With `IHttpClientFactory`
 
@@ -88,13 +89,13 @@ var client = new LiveTennisApiClient("twjp_your_key", new LiveTennisApiClientOpt
 | `GetArchiveMatchAsync(archiveId)` | `/history/archive/matches/{id}` | BASIC² |
 | `ListArchivePlayersAsync(name, tour, …)` | `/history/archive/players` | BASIC² |
 | `GetArchiveCareerAsync(name)` | `/history/archive/career` | BASIC² |
-| `ListMatchEventsAsync(matchId, limit, offset)` | `/matches/{id}/events` | PRO |
-| `ListMarketsAsync(matchId)` | `/markets` | PRO |
-| `GetMarketPricesAsync(matchId, limit)` | `/markets/{id}/prices` | PRO |
-| `ListMatchPricesAsync(matchId, limit, minutes)` | `/matches/{id}/prices` | PRO |
-| `ListRankingsAsync(system, asOf, …)` | `/rankings` (listing mode) | PRO |
-| `ListHistoryPackagesAsync(kind, year)` | `/history/packages` | PRO³ |
-| `GetHistoryPackageAsync(period, kind)` | `/history/packages/{period}` | PRO³ |
+| `ListMatchEventsAsync(matchId, limit, offset)` | `/matches/{id}/events` | ULTRA⁵ |
+| `ListMarketsAsync(matchId)` | `/markets` | ULTRA⁵ |
+| `GetMarketPricesAsync(matchId, limit)` | `/markets/{id}/prices` | ULTRA⁵ |
+| `ListMatchPricesAsync(matchId, limit, minutes)` | `/matches/{id}/prices` | ULTRA⁵ |
+| `ListRankingsAsync(system, asOf, …)` | `/rankings` (listing mode) | ULTRA⁵ |
+| `ListHistoryPackagesAsync(kind, year)` | `/history/packages` | ULTRA³ ⁵ |
+| `GetHistoryPackageAsync(period, kind)` | `/history/packages/{period}` | ULTRA³ ⁵ |
 | `GetMatchAnalysisAsync(matchId)` | `/matches/{id}/analysis` | ULTRA |
 | `GetMatchStatisticsAsync(matchId)` | `/matches/{id}/statistics` | ULTRA |
 | `GetPlayerRankingsAsync(playerIds, systems, asOf, …)` | `/rankings` (per-player as-of) | ULTRA |
@@ -114,6 +115,7 @@ var client = new LiveTennisApiClient("twjp_your_key", new LiveTennisApiClientOpt
 Business / a 1-year package; `kind=archive` shares the tape entitlement. The
 yearly kinds (`rally`, `archive`) use bare-year `YYYY` periods.
 ⁴ Direct keys only — a marketplace (RapidAPI) key gets `403 direct_key_required`.
+⁵ A Pro subscription that was active when the change took effect on 30 December 2026 keeps these while it runs.
 
 This covers **every path of the public v1 OpenAPI spec**. Deliberate
 exclusions: the undocumented gateway aliases (unstable, do not use); the
@@ -131,6 +133,8 @@ since a multi-GB download does not belong behind a JSON deserializer.
 | BASIC | 60 | 1,000 | $9.99/mo |
 | PRO | 300 | 10,000 | $29.99/mo |
 | ULTRA | 600 | 500,000 | $99.99/mo |
+
+PRO is the BASIC data with 10,000 calls a day and 300 a minute.
 
 Every response carries `X-RateLimit-Limit` / `X-RateLimit-Remaining` /
 `X-RateLimit-Reset` headers, and 429s carry `Retry-After`. The daily window
@@ -258,7 +262,7 @@ catch (RateLimitedException ex)          // 429
 }
 catch (UpgradeRequiredException ex)      // 403 — tier too low
 {
-    Console.WriteLine(ex.RequiredTier);  // e.g. "ULTRA"
+    Console.WriteLine(ex.RequiredTier);  // e.g. "ULTRA", from the body's upgrade_tier
 }
 catch (UnauthorizedException)            // 401 — bad/missing key
 {
@@ -269,7 +273,7 @@ catch (UnauthorizedException)            // 401 — bad/missing key
 |---|---|
 | `BadRequestException` | 400 (`bad_tour`, `bad_date`, `ambiguous_name`, …) |
 | `UnauthorizedException` | 401 |
-| `UpgradeRequiredException` | 403 (adds `RequiredTier`) |
+| `UpgradeRequiredException` | 403 (adds `RequiredTier`, and `UpgradeTier` when the API named the plan) |
 | `NotFoundException` | 404 (check `Code` — `not_charted` ≠ `not_found`) |
 | `ConflictException` | 409 (e.g. `webhook_limit`) |
 | `RateLimitedException` | 429 (adds `RetryAfterSeconds`, `ResetsAt` on the daily window) |

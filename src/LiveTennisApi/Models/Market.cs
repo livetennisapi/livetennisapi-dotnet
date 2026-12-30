@@ -44,7 +44,7 @@ namespace LiveTennisApi.Models
         public string? Timestamp { get; init; }
     }
 
-    /// <summary>A match-winner market. <b>PRO tier and above.</b></summary>
+    /// <summary>A match-winner market. <b>ULTRA tier.</b></summary>
     public sealed record Market : LiveTennisModel
     {
         /// <summary>Market id.</summary>

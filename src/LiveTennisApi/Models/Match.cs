@@ -17,8 +17,8 @@ namespace LiveTennisApi.Models
     /// <summary>A tennis match with its latest score.</summary>
     /// <remarks>
     /// <see cref="Score"/> is <b>nullable</b> — an upcoming match has no score yet.
-    /// <see cref="Market"/> is present from PRO, <see cref="Analysis"/> from ULTRA;
-    /// both are <b>absent</b> (deserialize to <c>null</c>) below those tiers, so
+    /// <see cref="Market"/> and <see cref="Analysis"/> are present from ULTRA.
+    /// Both are <b>absent</b> (deserialize to <c>null</c>) below that tier, so
     /// treat <c>null</c> as "not entitled / not available", never as "no market
     /// exists".
     /// </remarks>
@@ -151,7 +151,7 @@ namespace LiveTennisApi.Models
         [JsonPropertyName("has_market")]
         public bool? HasMarket { get; init; }
 
-        /// <summary>Embedded market. <b>PRO+ only</b>; <c>null</c> below that tier.</summary>
+        /// <summary>Embedded market. <b>ULTRA only.</b> <c>null</c> below that tier.</summary>
         [JsonPropertyName("market")]
         public Market? Market { get; init; }
 
